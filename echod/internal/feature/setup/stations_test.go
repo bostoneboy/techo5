@@ -61,3 +61,21 @@ func TestSavingStationsRefusesARowItCannotKeep(t *testing.T) {
 		}
 	}
 }
+
+func TestSavingMoreThanTwentyStations(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	names := make([]string, 0, 31)
+	urls := make([]string, 0, 31)
+	for i := range 30 {
+		names = append(names, "Station "+string(rune('A'+i%26))+string(rune('0'+i/26)))
+		urls = append(urls, "https://stream.example/station/"+string(rune('a'+i%26))+string(rune('0'+i/26)))
+	}
+	names = append(names, "")
+	urls = append(urls, "")
+	if says := saveStations(form(url.Values{"name": names, "url": urls})); says != "" {
+		t.Fatalf("saveStations(30) said %q, want empty", says)
+	}
+	if got := len(home.OwnStations()); got != 30 {
+		t.Fatalf("OwnStations len = %d, want 30", got)
+	}
+}

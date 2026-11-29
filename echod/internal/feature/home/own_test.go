@@ -96,3 +96,28 @@ func TestStarKeepsDirectStreamOnDeviceWithoutHomeRadio(t *testing.T) {
 		t.Fatalf("OwnStations = %+v, want Jazz FM", got)
 	}
 }
+
+// Local radio stations are no longer capped at 20.
+func TestMoreThanTwentyOwnStationsAreKept(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	const total = 35
+	in := make([]config.Station, 0, total)
+	for i := range total {
+		in = append(in, config.Station{
+			Name: "Station " + strings.Repeat("x", i%5+1) + string(rune('A'+i%26)) + string(rune('0'+i/26)),
+			URL:  "https://stream.example/s/" + string(rune('a'+i%26)) + string(rune('0'+i/26)),
+		})
+	}
+	if err := SetOwnStations(in); err != nil {
+		t.Fatalf("SetOwnStations(%d): %v", total, err)
+	}
+	if got := len(OwnStations()); got != total {
+		t.Fatalf("OwnStations len = %d, want %d", got, total)
+	}
+	if err := SaveStation("Extra Station", "https://stream.example/extra"); err != nil {
+		t.Fatalf("SaveStation past 20: %v", err)
+	}
+	if got := len(OwnStations()); got != total+1 {
+		t.Fatalf("OwnStations len after SaveStation = %d, want %d", got, total+1)
+	}
+}
