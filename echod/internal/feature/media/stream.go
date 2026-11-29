@@ -12,6 +12,7 @@ import (
 	"net/http"
 	neturl "net/url"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -162,6 +163,10 @@ type track struct {
 	// queued counts the samples of this track that went into the speaker's queue, under the stream's
 	// write lock: with what is still waiting, how far into the track the room has heard (Heard).
 	queued uint64
+
+	// streamTitle and streamArtist are the live ICY StreamTitle metadata parsed from the stream
+	// itself (under Stream.mu).
+	streamTitle, streamArtist string
 }
 
 // NewStream builds the stream and joins the speaker's backgrounds. changed is called whenever what it
@@ -282,6 +287,32 @@ func (m *Stream) Title() *Title {
 		return nil
 	}
 	return m.track.title
+}
+
+// StreamMeta returns the latest ICY StreamTitle metadata (title, artist) parsed from the active
+// stream, or empty strings when none has arrived.
+func (m *Stream) StreamMeta() (title, artist string) {
+	if m == nil {
+		return "", ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.track == nil {
+		return "", ""
+	}
+	return m.track.streamTitle, m.track.streamArtist
+}
+
+func (m *Stream) setStreamMeta(t *track, title, artist string) {
+	m.mu.Lock()
+	if m.track != t || (t.streamTitle == title && t.streamArtist == artist) {
+		m.mu.Unlock()
+		return
+	}
+	t.streamTitle, t.streamArtist = title, artist
+	m.mu.Unlock()
+	slog.Info("media: stream metadata", "title", title, "artist", artist)
+	m.changed()
 }
 
 // PlayChecked starts a url as Play does and waits, up to within, for audio the device can play to arrive
@@ -787,35 +818,85 @@ func (m *Stream) run(ctx context.Context, t *track, url string) error {
 		return stall
 	}
 
-	req, err := http.NewRequestWithContext(fetch, http.MethodGet, url, nil)
-	if err != nil {
-		return err
-	}
-
-	client := streamClient
-	if t.guarded {
-		client = guardedClient
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, resp.Status)
-	}
-
-	body := bufio.NewReaderSize(resp.Body, chunk)
-	waited := limit()
-	watchdog := time.AfterFunc(waited, giveUp) // an MP3's first frame is read here, before the loop's own
-	src, err := pcmSource(body, resp.Header.Get("Content-Type"))
-	watchdog.Stop()
-	if err != nil {
-		if fetch.Err() != nil && ctx.Err() == nil {
-			return fmt.Errorf("nothing arrived for %s", waited)
+	onTitle := func(title, artist string) { m.setStreamMeta(t, title, artist) }
+	var src io.Reader
+	var closeSrc io.Closer
+	defer func() {
+		if closeSrc != nil {
+			_ = closeSrc.Close()
 		}
-		return err
+	}()
+
+	if !t.guarded && isHLSURL(url) && hasFFmpeg() {
+		fs, err := openFFmpegURL(fetch, url, onTitle)
+		if err != nil {
+			return err
+		}
+		src, closeSrc = fs, fs
+	} else {
+		req, err := http.NewRequestWithContext(fetch, http.MethodGet, url, nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Icy-MetaData", "1")
+
+		client := streamClient
+		if t.guarded {
+			client = guardedClient
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("%s: %s", url, resp.Status)
+		}
+
+		rawBody := io.Reader(resp.Body)
+		if mi, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Icy-Metaint"))); err == nil && mi > 0 {
+			rawBody = newICYReader(resp.Body, mi, onTitle)
+		}
+		body := bufio.NewReaderSize(rawBody, chunk)
+
+		ct := resp.Header.Get("Content-Type")
+		if !t.guarded && isHLSContentType(ct) && hasFFmpeg() {
+			_ = resp.Body.Close()
+			fs, err := openFFmpegURL(fetch, url, onTitle)
+			if err != nil {
+				return err
+			}
+			src, closeSrc = fs, fs
+		} else {
+			waited := limit()
+			watchdog := time.AfterFunc(waited, giveUp) // an MP3's first frame is read here, before the loop's own
+			src, err = pcmSource(body, ct)
+			watchdog.Stop()
+			if err != nil {
+				if fetch.Err() != nil && ctx.Err() == nil {
+					return fmt.Errorf("nothing arrived for %s", waited)
+				}
+				if IsUnplayable(err) && hasFFmpeg() {
+					if head, _ := body.Peek(7); !t.guarded && string(head) == "#EXTM3U" {
+						_ = resp.Body.Close()
+						fs, ferr := openFFmpegURL(fetch, url, onTitle)
+						if ferr != nil {
+							return ferr
+						}
+						src, closeSrc = fs, fs
+					} else {
+						fs, ferr := openFFmpegPipe(fetch, body)
+						if ferr != nil {
+							return ferr
+						}
+						src, closeSrc = fs, fs
+					}
+				} else {
+					return err
+				}
+			}
+		}
 	}
 
 	buf := make([]byte, chunk)
@@ -823,7 +904,7 @@ func (m *Stream) run(ctx context.Context, t *track, url string) error {
 	for {
 		// Armed only around the read: a track waiting for a turn to finish is not stalled, and
 		// counting that time would end it for being interrupted.
-		waited = limit()
+		waited := limit()
 		watchdog := time.AfterFunc(waited, giveUp)
 		n, err := io.ReadFull(src, buf)
 		watchdog.Stop()

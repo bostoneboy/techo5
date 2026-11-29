@@ -77,6 +77,11 @@ var takeSnapshot = func(f *Feature) playingSnapshot {
 	f.mu.Lock()
 	s.radioStation, s.radioTitle, s.radioArtist, s.radioAlbum = f.meta.station, f.meta.now.Title, f.meta.now.Artist, f.meta.now.Album
 	f.mu.Unlock()
+	if s.radioTitle == "" {
+		if st, sa := media.Get().StreamMeta(); st != "" {
+			s.radioTitle, s.radioArtist = st, sa
+		}
+	}
 	return s
 }
 

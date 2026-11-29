@@ -770,6 +770,11 @@ func (f *Feature) Radio() Radio {
 	r.Title, r.Artist, r.Album = f.meta.now.Title, f.meta.now.Artist, f.meta.now.Album
 	r.Art, r.Thumb, r.Logo, r.Music = f.meta.art, f.meta.thumb, f.meta.artLogo, f.meta.st.Music
 	f.mu.Unlock()
+	if r.Title == "" {
+		if st, sa := media.Get().StreamMeta(); st != "" {
+			r.Title, r.Artist = st, sa
+		}
+	}
 	// The stream's own name wins; Home Assistant's "last station" text is the fallback.
 	if r.Now == "" && h.Now != "" {
 		r.Now = t.State(h.Now)

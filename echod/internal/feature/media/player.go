@@ -1549,6 +1549,15 @@ func (p *Player) markExternalLive(t remoteTrack) {
 	}
 }
 
+// OwnTitle is what the loaded track was named by TitleNext, while it plays or is paused; nil otherwise.
+// StreamMeta returns live ICY StreamTitle metadata parsed from the active local stream.
+func (p *Player) StreamMeta() (title, artist string) {
+	if p == nil || p.stream == nil {
+		return "", ""
+	}
+	return p.stream.StreamMeta()
+}
+
 // Playing reports what the track is doing, which is what decides whether a turn has anything to take
 // the speaker from.
 func (p *Player) Playing() (playing, paused bool) { return p.stream.Playing() }
