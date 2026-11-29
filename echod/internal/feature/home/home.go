@@ -922,6 +922,11 @@ func (f *Feature) Radio() Radio {
 		r.Art, r.Thumb, r.Logo, r.Music = f.meta.art, f.meta.thumb, f.meta.artLogo, f.meta.st.Music
 	}
 	f.mu.Unlock()
+	if r.Title == "" && (!ownActive || live) {
+		if st, sa := media.Get().StreamMeta(); st != "" {
+			r.Title, r.Artist = st, sa
+		}
+	}
 	// The stream's own name wins; Home Assistant's "last station" text is the fallback while the
 	// radio is what plays (or while nothing of this player's own is loaded yet, as during the cue
 	// before a station's stream arrives). A non-radio stream on this player — a plain media URL from
