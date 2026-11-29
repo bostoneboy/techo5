@@ -31,7 +31,7 @@ func SetOwnStations(list []config.Station) error {
 		if s.Name == "" || !playableURL(s.URL) {
 			continue
 		}
-		if len(clean) == config.MaxOwnStations {
+		if config.MaxOwnStations > 0 && len(clean) == config.MaxOwnStations {
 			break
 		}
 		clean = append(clean, s)
@@ -63,7 +63,7 @@ func SaveStation(name, addr string) error {
 			return nil
 		}
 	}
-	if len(own) >= config.MaxOwnStations {
+	if config.MaxOwnStations > 0 && len(own) >= config.MaxOwnStations {
 		return fmt.Errorf("the device already keeps %d stations, the most it holds", config.MaxOwnStations)
 	}
 	return SetOwnStations(append(own, config.Station{Name: name, URL: addr}))

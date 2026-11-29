@@ -39,6 +39,9 @@ const maxBody = 16 << 10
 // maxDeckBody is a deck page's form: up to 24 buttons of several boxes each, some long.
 const maxDeckBody = 128 << 10
 
+// maxStationsBody allows saving a large list of local radio stations on the setup page.
+const maxStationsBody = 256 << 10
+
 // cookieName is the session a press hands out.
 const cookieName = "techo5_setup"
 
@@ -249,8 +252,11 @@ func (f *Feature) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := int64(maxBody)
-	if r.URL.Query().Get("big") == "deck" {
+	switch r.URL.Query().Get("big") {
+	case "deck":
 		limit = maxDeckBody
+	case "stations":
+		limit = maxStationsBody
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
@@ -977,11 +983,11 @@ func stationsSection(w http.ResponseWriter, token string) {
 	list := home.OwnStations()
 	station, playing := home.Get().NowPlaying()
 	sectionOpen(w, "stations", "Radio stations on this device", stationsSummary(len(list), station, playing)...)
-	fmt.Fprint(w, `<form method="post" action="/setup/save">`)
+	fmt.Fprint(w, `<form method="post" action="/setup/save?big=stations">`)
 	hidden(w, token, "stations")
 	// One more row than there are stations, so there is always somewhere to add one; clearing a
 	// name takes that station out.
-	for i := 0; i <= len(list) && i < config.MaxOwnStations; i++ {
+	for i := 0; i <= len(list) && (config.MaxOwnStations == 0 || i < config.MaxOwnStations); i++ {
 		var st config.Station
 		if i < len(list) {
 			st = list[i]

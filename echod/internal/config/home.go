@@ -284,8 +284,8 @@ type Station struct {
 	URL  string `json:"url"`
 }
 
-// MaxOwnStations is as many as the device keeps: a short list somebody typed, not a library.
-const MaxOwnStations = 20
+// MaxOwnStations is the maximum number of stations kept on the device; 0 means unlimited.
+const MaxOwnStations = 0
 
 // DefaultWeather is Home Assistant's own forecast (Met.no), which a new installation sets up for its
 // home location.
