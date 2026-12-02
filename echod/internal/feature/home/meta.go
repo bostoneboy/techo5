@@ -123,6 +123,21 @@ func (f *Feature) refreshMeta(ctx context.Context) {
 		f.refreshFromEntity(ctx, cur, station, own)
 		return
 	}
+	if isOwnStation(station) {
+		// Stations kept on the device are not iHeart/TuneIn listings: skip fuzzy service lookup
+		// (which can mis-match e.g. "LOVE 972 最爱频道" to K-LOVE) and rely on stream ICY metadata
+		// or the user's own "now" entity handled above.
+		next := meta{station: station}
+		f.mu.Lock()
+		changed := cur.station != station || cur.now != (radiometa.Now{}) || cur.artURL != ""
+		f.meta = next
+		f.mu.Unlock()
+		if changed {
+			f.showRadio(next)
+			f.Changed.Emit(struct{}{})
+		}
+		return
+	}
 	next := cur
 	if cur.station != station || cur.fromEntity {
 		// A station that was named by the "now" entity and no longer is, is looked up afresh.

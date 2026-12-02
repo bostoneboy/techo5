@@ -121,3 +121,16 @@ func TestMoreThanTwentyOwnStationsAreKept(t *testing.T) {
 		t.Fatalf("OwnStations len after SaveStation = %d, want %d", got, total+1)
 	}
 }
+
+func TestIsOwnStation(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	if err := SetOwnStations([]config.Station{{Name: "LOVE 972 最爱频道", URL: "https://stream.example/972"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !isOwnStation("LOVE 972 最爱频道") {
+		t.Error("isOwnStation = false for saved own station, want true")
+	}
+	if isOwnStation("K-LOVE") || isOwnStation("") {
+		t.Error("isOwnStation = true for unknown or empty station, want false")
+	}
+}
