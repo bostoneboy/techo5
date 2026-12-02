@@ -921,10 +921,16 @@ func (f *Feature) Radio() Radio {
 		r.Title, r.Artist, r.Album = f.meta.now.Title, f.meta.now.Artist, f.meta.now.Album
 		r.Art, r.Thumb, r.Logo, r.Music = f.meta.art, f.meta.thumb, f.meta.artLogo, f.meta.st.Music
 	}
+	fromEntity := f.meta.fromEntity
 	f.mu.Unlock()
-	if r.Title == "" && (!ownActive || live) {
+	if !ownActive || live {
 		if st, sa := media.Get().StreamMeta(); st != "" {
+			// Inline ICY StreamTitle from the live stream itself takes precedence over external lookups.
 			r.Title, r.Artist = st, sa
+			if !fromEntity {
+				r.Album = ""
+				r.Art, r.Thumb, r.Logo = nil, nil, false
+			}
 		}
 	}
 	// The stream's own name wins; Home Assistant's "last station" text is the fallback while the

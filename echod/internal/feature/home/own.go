@@ -21,6 +21,18 @@ import (
 // OwnStations are the stations kept on the device.
 func OwnStations() []config.Station { return config.Get().Home.Radio.Own }
 
+func isOwnStation(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, s := range OwnStations() {
+		if s.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // SetOwnStations replaces the list, keeping the ones that make sense: a name, an http address, and
 // no more of them than the device holds.
 func SetOwnStations(list []config.Station) error {
