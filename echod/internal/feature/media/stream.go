@@ -886,7 +886,7 @@ func (m *Stream) run(ctx context.Context, t *track, url string) error {
 						}
 						src, closeSrc = fs, fs
 					} else {
-						fs, ferr := openFFmpegPipe(fetch, body)
+						fs, ferr := openFFmpegPipe(fetch, body, ct)
 						if ferr != nil {
 							return ferr
 						}

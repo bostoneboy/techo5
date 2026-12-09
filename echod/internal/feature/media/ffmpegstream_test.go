@@ -78,9 +78,13 @@ func TestParseStreamTitle(t *testing.T) {
 }
 
 func TestFFmpegArgsSafety(t *testing.T) {
-	pipeArgs := ffmpegPipeArgs()
+	pipeArgs := ffmpegPipeArgs("")
 	if !slices.Contains(pipeArgs, "pipe") || slices.Contains(pipeArgs, "file") {
 		t.Errorf("unexpected pipeArgs: %v", pipeArgs)
+	}
+	aacArgs := ffmpegPipeArgs("audio/aacp; charset=utf-8")
+	if idx := slices.Index(aacArgs, "-f"); idx < 0 || idx+1 >= len(aacArgs) || aacArgs[idx+1] != "aac" {
+		t.Errorf("expected -f aac before -i for audio/aacp: %v", aacArgs)
 	}
 	urlArgs := ffmpegURLArgs("https://sk.cri.cn/905.m3u8")
 	if !slices.Contains(urlArgs, "http,https,tcp,tls,hls,crypto") {
@@ -118,7 +122,7 @@ fi
 	t.Cleanup(func() { ffmpegBinOverride, ffmpegNoDropPriv = origBin, origPriv })
 
 	// 1. Pipe mode passes bytes through stdin -> stdout.
-	fs, err := openFFmpegPipe(context.Background(), strings.NewReader("PCM_BYTES"))
+	fs, err := openFFmpegPipe(context.Background(), strings.NewReader("PCM_BYTES"), "audio/aacp")
 	if err != nil {
 		t.Fatalf("openFFmpegPipe: %v", err)
 	}

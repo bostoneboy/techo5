@@ -121,21 +121,40 @@ func ffmpegEnv() []string {
 	return env
 }
 
+// ffmpegInputFormat maps common streaming Content-Types to an explicit FFmpeg demuxer name so
+// pipe mode skips container format probing and starts emitting PCM immediately.
+func ffmpegInputFormat(contentType string) string {
+	ct := strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))
+	switch ct {
+	case "audio/aac", "audio/aacp", "audio/x-aac", "audio/aac-adts":
+		return "aac"
+	case "audio/ogg", "application/ogg":
+		return "ogg"
+	}
+	return ""
+}
+
 // ffmpegPipeArgs builds ffmpeg arguments to decode an arbitrary audio stream (AAC/AAC+/Ogg/Opus)
 // fed over stdin (pipe:0) with zero network access.
-func ffmpegPipeArgs() []string {
-	return []string{
+func ffmpegPipeArgs(contentType string) []string {
+	args := []string{
 		"-hide_banner", "-nostdin", "-loglevel", "error",
 		"-protocol_whitelist", "pipe",
-		"-analyzeduration", "2000000",
-		"-probesize", "262144",
+		"-fflags", "+nobuffer",
+		"-analyzeduration", "300000",
+		"-probesize", "16384",
+	}
+	if fmtName := ffmpegInputFormat(contentType); fmtName != "" {
+		args = append(args, "-f", fmtName)
+	}
+	return append(args,
 		"-i", "pipe:0",
 		"-vn", "-sn", "-dn",
 		"-f", "s16le", "-acodec", "pcm_s16le",
 		"-ac", strconv.Itoa(speaker.Channels),
 		"-ar", strconv.Itoa(speaker.Rate),
 		"pipe:1",
-	}
+	)
 }
 
 // ffmpegURLArgs builds ffmpeg arguments to fetch and decode an HLS (.m3u8) stream directly over
@@ -144,6 +163,9 @@ func ffmpegURLArgs(streamURL string) []string {
 	return []string{
 		"-hide_banner", "-nostdin", "-nostats", "-loglevel", "info",
 		"-protocol_whitelist", "http,https,tcp,tls,hls,crypto",
+		"-fflags", "+nobuffer",
+		"-analyzeduration", "500000",
+		"-probesize", "65536",
 		"-rw_timeout", "15000000",
 		"-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "4",
 		"-i", streamURL,
@@ -179,8 +201,8 @@ type ffmpegSamples struct {
 }
 
 // openFFmpegPipe decodes audio bytes from in through techo5-ffmpeg into 48 kHz stereo S16_LE PCM.
-func openFFmpegPipe(ctx context.Context, in io.Reader) (*ffmpegSamples, error) {
-	return startFFmpeg(ctx, ffmpegPipeArgs(), in, nil)
+func openFFmpegPipe(ctx context.Context, in io.Reader, contentType string) (*ffmpegSamples, error) {
+	return startFFmpeg(ctx, ffmpegPipeArgs(contentType), in, nil)
 }
 
 // openFFmpegURL fetches and decodes an HLS (or direct) stream URL through techo5-ffmpeg into
